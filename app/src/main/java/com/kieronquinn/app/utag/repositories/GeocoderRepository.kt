@@ -66,11 +66,11 @@ class GeocoderRepositoryImpl(
         withContext(Dispatchers.IO) {
             val hash = location.hashCode()
             try {
-                geocodedAddressTable.getAddress(hash)?.address?.bytes?.let {
+                geocodedAddressTable.getAddress(hash)?.address?.bytes?.takeUnless { it.isEmpty() }?.let {
                     String(it, Charsets.UTF_8)
                 }
-            }catch (e: IllegalStateException) {
-                //Address is somehow null in database, just return null
+            } catch (e: Exception) {
+                //Address is corrupt, undecryptable or null in database, return null to re-geocode
                 null
             }
         }

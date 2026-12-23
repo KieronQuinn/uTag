@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Allow apps that are not your current launcher to use uTag widgets. <b>If you are using a third party app like Lockscreen Widgets and Drawer, enable this option.</b></string>
     <string name="settings_location_category_search_nearby_title">Rechercher à proximité</string>
     <string name="settings_location_uwb_title">Recherche précise</string>
-    <string name="settings_location_uwb_content">Utilisez la recherche précise (UWB) s\'il est pris en charge par votre Tag.</string>
+    <string name="settings_location_uwb_content">Utilisez la recherche précise (UWB/CS) s\'il est pris en charge par votre Tag.</string>
     <string name="settings_location_uwb_long_distance_title">Recherche directionnelle à distance plus longue</string>
     <string name="settings_location_uwb_long_distance_content">Permettre la recherche précise de la direction sur une plus longue distance, ce qui peut afficher des directions incorrectes lorsque le Tag n\'est pas en ligne de vue.</string>
     <string name="settings_location_uwb_disabled">Non disponible sur votre appareil</string>

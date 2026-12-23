@@ -77,4 +77,12 @@ interface ISmartTagSupportService {
     );
     void unregisterScanResultCallback(in String deviceId); //21
     int isPpAgreed(); //22
+    void getSmartTagDeviceIds(); // 23 - Stub
+    void registerSmartTagDeviceIdCallback(); // 24 - Stub
+    void unregisterSmartTagDeviceIdCallback(); // 25 - Stub
+    void syncSmartTagDeviceInfoWithServer(); // 26 - Stub
+    void setBluetoothPairingOptions(); // 27 - stub
+    void isDevicePaired(); // 28 - Stub
+    String getPairedDeviceMacAddress(in String deviceId); // 29
+    String getConnectedGattMacAddress(in String deviceId); // 30
 }

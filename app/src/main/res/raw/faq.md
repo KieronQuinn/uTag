@@ -37,7 +37,7 @@ detailing what is and isn't available in uTag.
 | Setting a Tag's button sound & volume      | Yes       | Unlocked in SmartThings           |
 | Setting Power Save Mode                    | Yes       | Unlocked in SmartThings           |
 | Lost Mode                                  | Yes       |                                   |
-| Searching for nearby Tag                   | Yes       |                                   |
+| Searching for nearby Tag                   | Yes       | Includes UWB & Channel Sounding   |
 | Notifications when a Tag is left behind    | Yes       | Replaced with uTag implementation |           
 | Safe Areas for left behind Tags            | Yes       | Replaced with uTag implementation |
 | Notifications when a Tag is found          | Yes       | Unlocked in SmartThings           |
@@ -83,8 +83,20 @@ sometimes take a few attempts. It will work eventually.
 There's a few things that could cause this:
 - Make sure Bluetooth is enabled
 - Check the Tag has sufficient battery, you can view it in Find to see what its last known level was
-- Check both uTag and SmartThings are signed into the same Samsung account
+- Check both uTag and SmartThings are signed in to the same Samsung account
 - Try rebooting toggling Bluetooth off/on or rebooting your device
+
+# Direction isn't available with Precise Finding
+For devices with Precise Finding available, direction is available when:
+- Ultra-wideband is being used for locating (Channel Sounding does not support direction)
+  - If Channel Sounding has been used previously and the Tag is paired to the device, you must 
+  unpair it in the system settings to use UWB again.
+- Google Play Services is available (direction is not supported by the native UWB platform)
+- The Tag is nearby, but not closer than 1 metre away
+
+Please note that direction may be inaccurate in some cases, as signals may bounce off solid objects 
+like walls. The most reliable way to find the direction of a Tag will always be to move around and 
+monitor the distance.
 
 # Notifications when a Tag is found are not working
 This sometimes happens if you're using SmartThings with Xposed (rooted). Clear the data of 

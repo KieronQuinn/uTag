@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Mevcut başlatıcınız olmayan uygulamaların uTag widget\'larını kullanmasına izin verin. <b>Lockscreen Widgets and Drawer gibi üçüncü taraf bir uygulama kullanıyorsanız bu seçeneği etkinleştirin.</b></string>
     <string name="settings_location_category_search_nearby_title">Yakında Ara</string>
     <string name="settings_location_uwb_title">Hassas Bulma</string>
-    <string name="settings_location_uwb_content">Etiketiniz tarafından desteklendiği yerlerde hassas bulma (UWB) kullanın.</string>
+    <string name="settings_location_uwb_content">Etiketiniz tarafından desteklendiği yerlerde hassas bulma (UWB/CS) kullanın.</string>
     <string name="settings_location_uwb_long_distance_title">Daha Uzun Mesafeden Yönlü Bulma</string>
     <string name="settings_location_uwb_long_distance_content">Daha uzun bir mesafeden yönlü hassas bulmaya izin ver, bu özellik Etiket görüş alanında olmadığında yanlış yönler gösterebilir.</string>
     <string name="settings_location_uwb_disabled">Cihazınızda mevcut değil</string>

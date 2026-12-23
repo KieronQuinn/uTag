@@ -70,15 +70,15 @@ interface SettingsRepository: BaseSettingsRepository {
     val mapSwapLocationHistory: UTagSetting<Boolean>
 
     /**
-     *  Use UWB for precise finding if available
+     *  Use UWB or Channel Sounding for precise finding if available
      */
-    val useUwb: UTagSetting<Boolean>
+    val useRanging: UTagSetting<Boolean>
 
     /**
-     *  Allows UWB over a longer distance, which may be unreliable if the Tag is not in line of
+     *  Allows ranging over a longer distance, which may be unreliable if the Tag is not in line of
      *  sight.
      */
-    val allowLongDistanceUwb: UTagSetting<Boolean>
+    val allowLongDistanceRanging: UTagSetting<Boolean>
 
     /**
      *  The units to use in nearby search for distance. [Units.SYSTEM] uses
@@ -181,11 +181,13 @@ class SettingsRepositoryImpl(context: Context): BaseSettingsRepositoryImpl(), Se
         private const val KEY_MAP_SWAP_LOCATION_HISTORY = "map_swap_location_history"
         private const val DEFAULT_MAP_SWAP_LOCATION_HISTORY = false
 
-        private const val KEY_USE_UWB = "use_uwb"
-        private const val DEFAULT_USE_UWB = true
+        // Renamed for Channel Sounding support
+        private const val KEY_USE_RANGING = "use_uwb"
+        private const val DEFAULT_USE_RANGING = true
 
-        private const val KEY_ALLOW_LONG_DISTANCE_UWB = "long_distance_uwb"
-        private const val DEFAULT_ALLOW_LONG_DISTANCE_UWB = false
+        // Renamed for Channel Sounding support
+        private const val KEY_ALLOW_LONG_DISTANCE_RANGING = "long_distance_uwb"
+        private const val DEFAULT_ALLOW_LONG_DISTANCE_RANGING = false
 
         private const val KEY_UNITS = "units"
         private val DEFAULT_UNITS = Units.SYSTEM
@@ -240,10 +242,10 @@ class SettingsRepositoryImpl(context: Context): BaseSettingsRepositoryImpl(), Se
     override val mapSwapLocationHistory =
         boolean(KEY_MAP_SWAP_LOCATION_HISTORY, DEFAULT_MAP_SWAP_LOCATION_HISTORY)
 
-    override val useUwb = boolean(KEY_USE_UWB, DEFAULT_USE_UWB)
+    override val useRanging = boolean(KEY_USE_RANGING, DEFAULT_USE_RANGING)
 
-    override val allowLongDistanceUwb =
-        boolean(KEY_ALLOW_LONG_DISTANCE_UWB, DEFAULT_ALLOW_LONG_DISTANCE_UWB)
+    override val allowLongDistanceRanging =
+        boolean(KEY_ALLOW_LONG_DISTANCE_RANGING, DEFAULT_ALLOW_LONG_DISTANCE_RANGING)
 
     override val units = enum(KEY_UNITS, DEFAULT_UNITS)
 

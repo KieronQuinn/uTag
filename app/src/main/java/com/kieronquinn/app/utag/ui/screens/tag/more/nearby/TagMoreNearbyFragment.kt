@@ -4,6 +4,12 @@ import android.animation.Animator
 import android.animation.Animator.AnimatorListener
 import android.animation.ValueAnimator
 import android.annotation.SuppressLint
+import android.app.Activity
+import android.companion.AssociationInfo
+import android.companion.AssociationRequest
+import android.companion.BluetoothDeviceFilter
+import android.companion.CompanionDeviceManager
+import android.content.IntentSender
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.icu.util.LocaleData
@@ -15,6 +21,7 @@ import android.text.format.DateUtils
 import android.view.View
 import android.window.OnBackInvokedCallback
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
@@ -30,6 +37,7 @@ import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.kieronquinn.app.utag.R
 import com.kieronquinn.app.utag.databinding.FragmentTagMoreNearbyBinding
 import com.kieronquinn.app.utag.databinding.IncludeNearbyRingBinding
+import com.kieronquinn.app.utag.model.RangingType
 import com.kieronquinn.app.utag.model.VolumeLevel
 import com.kieronquinn.app.utag.repositories.SettingsRepository.Units
 import com.kieronquinn.app.utag.ui.base.BoundFragment
@@ -76,22 +84,63 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
     private var backDispatcherCallbackNative: Any? = null
 
     private val uwbPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
+        ActivityResultContracts.RequestMultiplePermissions()
     ) { granted ->
-        if(!granted) {
-            viewModel.onUWBPermissionDenied()
+        if(granted.any { !it.value }) {
+            viewModel.onRangingPermissionDenied()
         }
         viewModel.onResume()
     }
 
+    private val associationLauncher = registerForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult()
+    ) {
+        if (it.resultCode != Activity.RESULT_OK) {
+            viewModel.onRangingPermissionDenied()
+        }
+        viewModel.onResume()
+    }
+
+    private val companionDeviceCallback = object: CompanionDeviceManager.Callback() {
+        override fun onFailure(error: CharSequence?) {
+            // Treat as denied
+            viewModel.onRangingPermissionDenied()
+        }
+
+        override fun onAssociationPending(intentSender: IntentSender) {
+            associationLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+        }
+
+        @SuppressLint("MissingPermission")
+        override fun onAssociationCreated(associationInfo: AssociationInfo) {
+            // Immediately try to bond to the Tag
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                val device = associationInfo.associatedDevice?.bluetoothDevice ?: run {
+                    cancelAssociation(associationInfo.id)
+                    return
+                }
+                viewModel.onAssociationCreated(device, associationInfo.id)
+            } else {
+                // Unsupported
+            }
+        }
+    }
+
+    private val supportedRangingTypes by lazy {
+        setOfNotNull(
+            RangingType.CHANNEL_SOUNDING.takeIf { args.supportsChannelSounding },
+            RangingType.UWB.takeIf { args.supportsUwb }
+        )
+    }
+
     private val viewModel by viewModel<TagMoreNearbyViewModel> {
-        parametersOf(args.deviceId, args.supportsUwb, args.isRoot)
+        parametersOf(args.deviceId, args.deviceLabel, supportedRangingTypes, args.isRoot)
     }
 
     private val topPadding by lazy {
-        if(args.isRoot) {
+        if (args.isRoot) {
             requireContext().getActionBarSize()
-        }else 0
+        } else 0
     }
 
     private val glide by lazy {
@@ -100,6 +149,10 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
 
     private val isSystemMeasurementImperial by lazy {
         LocaleData.getMeasurementSystem(ULocale.getDefault()) != MeasurementSystem.SI
+    }
+
+    private val companionManager by lazy {
+        requireContext().getSystemService(CompanionDeviceManager::class.java)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -118,7 +171,7 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
         super.onResume()
         viewModel.onResume()
         requireView().keepScreenOn = true
-        lockRotationIfNeeded(viewModel.state.value is State.UWB)
+        lockRotationIfNeeded(viewModel.state.value is State.Ranging)
     }
 
     override fun onPause() {
@@ -290,6 +343,9 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
                 Toast.makeText(requireContext(), R.string.tag_ring_error, Toast.LENGTH_LONG).show()
             }
             is Event.FailedToConnect -> showMaxConnectionsDialog(event.deviceLabel)
+            is Event.OnAssociationFailed -> {
+                cancelAssociation(event.id)
+            }
         }
     }
 
@@ -313,12 +369,15 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
                 handleRssi(state)
                 root.setDisplayedChildIfNeeded(0)
             }
-            is State.UWB -> {
+            is State.Ranging -> {
                 handleUwb(state)
                 root.setDisplayedChildIfNeeded(1)
             }
-            is State.UWBPermissionRequired -> {
-                uwbPermissionLauncher.launch(state.permission)
+            is State.RangingPermissionRequired -> {
+                uwbPermissionLauncher.launch(state.permissions.toTypedArray())
+            }
+            is State.RangingAssociationRequired -> {
+                showEnableCsDialog(state.address)
             }
             is State.Searching -> {
                 handleSearching(state)
@@ -328,7 +387,7 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
             is State.UWBDisabled -> showUWBDisabledDialog()
             is State.EnableBluetooth -> showBluetoothDisabledDialog()
         }
-        lockRotationIfNeeded(state is State.UWB)
+        lockRotationIfNeeded(state is State.Ranging)
     }
 
     private fun handleRssi(state: State.RSSI) = with(binding.nearbyRssi) {
@@ -338,7 +397,7 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
         nearbyRssiRing.handleRing(state.ringState)
     }
 
-    private fun handleUwb(state: State.UWB) = with(binding.nearbyUwb) {
+    private fun handleUwb(state: State.Ranging) = with(binding.nearbyUwb) {
         state.azimuth?.let { angle ->
             nearbyUwbDirection.animate().rotation(angle).start()
         }
@@ -529,7 +588,7 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
             }
             setNegativeButton(R.string.search_nearby_uwb_disabled_negative) { dialog, _ ->
                 dialog.dismiss()
-                viewModel.onIgnoreUWBClicked()
+                viewModel.onIgnoreRangingClicked()
             }
         }.show()
     }
@@ -550,6 +609,20 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
         }.show()
     }
 
+    private fun showEnableCsDialog(address: String) {
+        AlertDialog.Builder(requireContext()).apply {
+            setTitle(R.string.search_nearby_cs_bond_title)
+            setMessage(getString(R.string.search_nearby_cs_bond_content, args.deviceLabel))
+            setCancelable(false)
+            setPositiveButton(android.R.string.ok) { _, _ ->
+                associateWithTag(address)
+            }
+            setNegativeButton(android.R.string.cancel) { _, _ ->
+                viewModel.onRangingPermissionDenied()
+            }
+        }.show()
+    }
+
     private fun showMaxConnectionsDialog(label: String) {
         AlertDialog.Builder(requireContext()).apply {
             setTitle(R.string.map_connection_error_title)
@@ -559,6 +632,22 @@ class TagMoreNearbyFragment: BoundFragment<FragmentTagMoreNearbyBinding>(Fragmen
                 viewModel.close()
             }
         }.show()
+    }
+
+    private fun associateWithTag(address: String) {
+        val request = AssociationRequest.Builder()
+            .setSingleDevice(true)
+            .addDeviceFilter(BluetoothDeviceFilter.Builder()
+                .setAddress(address)
+                .build()
+            )
+            .build()
+        companionManager.associate(request, companionDeviceCallback, null)
+    }
+
+    @SuppressLint("NewApi")
+    private fun cancelAssociation(id: Int) {
+        companionManager.disassociate(id)
     }
 
 }

@@ -73,6 +73,7 @@ import com.kieronquinn.app.utag.repositories.PassiveModeRepository
 import com.kieronquinn.app.utag.repositories.PassiveModeRepositoryImpl
 import com.kieronquinn.app.utag.repositories.QcServiceRepository
 import com.kieronquinn.app.utag.repositories.QcServiceRepositoryImpl
+import com.kieronquinn.app.utag.repositories.RangingRepository
 import com.kieronquinn.app.utag.repositories.RulesRepository
 import com.kieronquinn.app.utag.repositories.RulesRepositoryImpl
 import com.kieronquinn.app.utag.repositories.SafeAreaRepository
@@ -95,7 +96,6 @@ import com.kieronquinn.app.utag.repositories.UpdateRepository
 import com.kieronquinn.app.utag.repositories.UpdateRepositoryImpl
 import com.kieronquinn.app.utag.repositories.UserRepository
 import com.kieronquinn.app.utag.repositories.UserRepositoryImpl
-import com.kieronquinn.app.utag.repositories.UwbRepository
 import com.kieronquinn.app.utag.repositories.WidgetRepository
 import com.kieronquinn.app.utag.repositories.WidgetRepositoryImpl
 import com.kieronquinn.app.utag.ui.screens.findmydevice.FindMyDeviceViewModel
@@ -323,7 +323,7 @@ class Application: Application(), LifecycleEventObserver {
         single<EncryptionRepository> { EncryptionRepositoryImpl(get(), get()) }
         single<UpdateRepository> { UpdateRepositoryImpl(get(), get()) }
         single<DownloadRepository> { DownloadRepositoryImpl(get()) }
-        single<UwbRepository> { UwbRepository.getImplementation(get()) }
+        single<RangingRepository> { RangingRepository.getImplementation(get()) }
         single<NotificationRepository> { NotificationRepositoryImpl(get(), get()) }
         single<FindMyDeviceRepository> { FindMyDeviceRepositoryImpl(get(), get(), get(), get()) }
         single<RulesRepository> { RulesRepositoryImpl(get(), get(), get()) }
@@ -349,9 +349,13 @@ class Application: Application(), LifecycleEventObserver {
         single<PassiveModeRepository> { PassiveModeRepositoryImpl(get(), get(), get()) }
         single<AnalyticsRepository>(createdAtStart = isMainProcess()) { AnalyticsRepositoryImpl(get(), get()) }
         single<ContentCreatorRepository> { ContentCreatorRepositoryImpl(get(), get(), get()) }
-        single<NonOwnerTagRepository>(createdAtStart = isMainProcess()) { NonOwnerTagRepositoryImpl(get(), get(), get(), get(), get(), get(), get()) }
+        single<NonOwnerTagRepository>(createdAtStart = isMainProcess()) {
+            NonOwnerTagRepositoryImpl(get(), get(), get(), get(), get(), get(), get())
+        } bind RoomEncryptionFailedCallback::class
         single<ChaserRepository>(createdAtStart = isMainProcess()) { ChaserRepositoryImpl(get(), get(), get(), get(), get()) }
-        single<CacheRepository> { CacheRepositoryImpl(get(), get()) }
+        single<CacheRepository> {
+            CacheRepositoryImpl(get(), get())
+        } bind RoomEncryptionFailedCallback::class
     }
 
     private fun viewModels() = module {
@@ -449,7 +453,7 @@ class Application: Application(), LifecycleEventObserver {
         viewModel<UTagUpdateViewModel> { params -> UTagUpdateViewModelImpl(get(), get(), get(), params.get()) }
         viewModel<SmartThingsUpdateViewModel> { params -> SmartThingsUpdateViewModelImpl(get(), get(), get(), get(), params.get()) }
         viewModel<TagMoreNearbyViewModel> { params ->
-            TagMoreNearbyViewModelImpl(get(), get(), get(), get(), get(), get(), get(), get(), params.get(), params.get(), params.get())
+            TagMoreNearbyViewModelImpl(get(), get(), get(), get(), get(), get(), get(), get(), params.get(), params.get(), params.get(), params.get())
         }
         viewModel<TagMoreFindDeviceViewModel> { params ->
             TagMoreFindDeviceViewModelImpl(get(), get(), get(), params.get(), get(), params.get())

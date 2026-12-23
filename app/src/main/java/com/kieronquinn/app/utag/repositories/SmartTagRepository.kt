@@ -18,7 +18,6 @@ import com.kieronquinn.app.utag.model.database.UTagDatabase
 import com.kieronquinn.app.utag.providers.ConnectedSmartspacerComplication
 import com.kieronquinn.app.utag.repositories.ApiRepository.GetLocationResult
 import com.kieronquinn.app.utag.repositories.SmartTagRepository.Companion.ACTION_REFRESH_TAG_STATES
-import com.kieronquinn.app.utag.repositories.SmartTagRepository.Companion.refreshTagStates
 import com.kieronquinn.app.utag.repositories.SmartTagRepository.TagData
 import com.kieronquinn.app.utag.repositories.SmartTagRepository.TagState
 import com.kieronquinn.app.utag.repositories.SmartTagRepository.TagState.Loaded.LocationState
@@ -347,8 +346,9 @@ class SmartTagRepositoryImpl(
     private var connectedTagCount = 0
 
     private val knownPrivacyIds = tagData.getTags().mapLatest { tags ->
-        tags.mapNotNull { it.lastServiceData }.map {
-            decodeServiceData(it.bytes).privacyId
+        tags.mapNotNull { it.lastServiceData }.mapNotNull {
+            val bytes = it.bytes.takeUnless { t -> t.isEmpty() } ?: return@mapNotNull null
+            decodeServiceData(bytes).privacyId
         }
     }.stateIn(scope, SharingStarted.Eagerly, null)
 

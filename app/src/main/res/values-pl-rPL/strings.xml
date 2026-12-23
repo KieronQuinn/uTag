@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Pozwala aplikacjom spoza domyślnego ekranu głównego używać widżetów uTag. <b>Włącz, jeśli używasz np. Lockscreen Widgets lub Drawer.</b></string>
     <string name="settings_location_category_search_nearby_title">Znajdowanie w pobliżu</string>
     <string name="settings_location_uwb_title">Precyzyjne znajdowanie</string>
-    <string name="settings_location_uwb_content">Używaj precyzyjnego znajdowania (UWB), jeśli jest wspierane przez Twoją etykietę.</string>
+    <string name="settings_location_uwb_content">Używaj precyzyjnego znajdowania (UWB/CS), jeśli jest wspierane przez Twoją etykietę.</string>
     <string name="settings_location_uwb_long_distance_title">Kierunkowe znajdowanie na odległość</string>
     <string name="settings_location_uwb_long_distance_content">Pozwala na kierunkowe precyzyjne znajdowanie z większej odległości, co może powodować błędne wskazania kierunku, gdy etykieta nie jest w zasięgu wzroku.</string>
     <string name="settings_location_uwb_disabled">Niedostępne na Twoim urządzeniu</string>

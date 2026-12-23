@@ -20,7 +20,9 @@ data class GetDeviceResponse(
     @SerializedName("components")
     val components: List<Components>,
     @SerializedName("ocfDeviceType")
-    val ocfDeviceType: String
+    val ocfDeviceType: String,
+    @SerializedName("vid")
+    val vid: String?
 ) {
     data class Icons(
         @SerializedName("coloredIcon")

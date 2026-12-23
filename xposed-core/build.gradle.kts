@@ -3,8 +3,8 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-val xposedName = "1.0.20"
-val xposedCode = 1020
+val xposedName = "1.0.21"
+val xposedCode = 1021
 
 android {
     namespace = "com.kieronquinn.app.utag.xposed.core"

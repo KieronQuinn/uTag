@@ -40,6 +40,8 @@ interface IUTagService {
     void setLostModeUrl(in String deviceId, in String url, in IBooleanCallback callback);
     boolean startTagReadRssi(in String deviceId, long refreshRate, in IGattRssiCallback callback);
     boolean stopTagReadRssi(in String deviceId);
+    void pairForChannelSounding(in String deviceId, in IBooleanCallback callback);
+    void getDeviceAddress(in String deviceId, in IStringCallback callback);
 
     void killProcess();
 }

@@ -21,12 +21,16 @@ object EncryptedValueConverter: KoinComponent {
     private val key = encryptedSettings.getDatabaseEncryptionKey()
     private val iv = encryptedSettings.getDatabaseEncryptionIV()
 
-    private val encryptionCipher = Cipher.getInstance(ENCRYPTION_TRANSFORMATION).apply {
-        init(Cipher.ENCRYPT_MODE, key, this@EncryptedValueConverter.iv)
+    private val encryptionCipher by lazy {
+        Cipher.getInstance(ENCRYPTION_TRANSFORMATION).apply {
+            init(Cipher.ENCRYPT_MODE, key, this@EncryptedValueConverter.iv)
+        }
     }
 
-    private val decryptionCipher = Cipher.getInstance(ENCRYPTION_TRANSFORMATION).apply {
-        init(Cipher.DECRYPT_MODE, key, this@EncryptedValueConverter.iv)
+    private val decryptionCipher by lazy {
+        Cipher.getInstance(ENCRYPTION_TRANSFORMATION).apply {
+            init(Cipher.DECRYPT_MODE, key, this@EncryptedValueConverter.iv)
+        }
     }
 
     @Synchronized
@@ -35,7 +39,7 @@ object EncryptedValueConverter: KoinComponent {
         return value?.let {
             try {
                 EncryptedValue(decryptionCipher.doFinal(it))
-            }catch (e: Exception) {
+            } catch (e: Exception) {
                 null
             }
         }
@@ -44,7 +48,13 @@ object EncryptedValueConverter: KoinComponent {
     @Synchronized
     @TypeConverter
     fun fromEncryptedValue(value: EncryptedValue?): ByteArray? {
-        return value?.bytes?.let { encryptionCipher.doFinal(it) }
+        return value?.bytes?.let {
+            try {
+                encryptionCipher.doFinal(it)
+            } catch (e: Exception) {
+                null
+            }
+        }
     }
 
 }

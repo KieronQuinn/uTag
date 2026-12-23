@@ -34,6 +34,9 @@
     <uses-permission android:name="android.permission.BLUETOOTH"
         android:maxSdkVersion="30" />
 
+    <!-- Used to connect for Channel Sounding -->
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
+
     <!-- Used for Custom Automations to launch any app -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -43,6 +46,10 @@
 
     <!-- Required by the Android 16 platform ranging API -->
     <uses-permission android:name="android.permission.RANGING"/>
+
+    <!-- Bluetooth Companion Device Association APIs -->
+    <uses-feature android:name="android.software.companion_device_setup"
+        android:required="false"/>
 
     <application
         android:allowBackup="false"

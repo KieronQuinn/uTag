@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Allow apps that are not your current launcher to use uTag widgets. <b>If you are using a third party app like Lockscreen Widgets and Drawer, enable this option.</b></string>
     <string name="settings_location_category_search_nearby_title">Tìm kiếm Gần đây</string>
     <string name="settings_location_uwb_title">Tìm kiếm Chính xác</string>
-    <string name="settings_location_uwb_content">Dùng tìm kiếm chính xác (UWB) ở những nơi Tag của bạn hỗ trợ.</string>
+    <string name="settings_location_uwb_content">Dùng tìm kiếm chính xác (UWB/CS) ở những nơi Tag của bạn hỗ trợ.</string>
     <string name="settings_location_uwb_long_distance_title">Longer Distance Directional Finding</string>
     <string name="settings_location_uwb_long_distance_content">Allow directional precise finding over a longer distance, which may show incorrect directions when the Tag is not in line of sight.</string>
     <string name="settings_location_uwb_disabled">Không khả dụng trên thiết bị của bạn</string>
@@ -797,7 +797,7 @@
     <string name="search_nearby_timeout_content_alt">Đã ngắt kết nối với Tag của bạn. Hãy đảm bảo nó nằm trong phạm vi Bluetooth và thử lại.</string>
     <string name="search_nearby_timeout_close">Đóng</string>
     <string name="search_nearby_uwb_disabled_title">Đẵ Tắt UWB</string>
-    <string name="search_nearby_uwb_disabled_content">Băng tần siêu rộng (UWB), tìm kiếm chính xác khả dụng trên thiết bị của bạn nhưng UWB đang bị tắt. Bật UWB để cho phép tìm kiếm chính xác?</string>
+    <string name="search_nearby_uwb_disabled_content">Băng tần siêu rộng (UWB/CS), tìm kiếm chính xác khả dụng trên thiết bị của bạn nhưng UWB đang bị tắt. Bật UWB để cho phép tìm kiếm chính xác?</string>
     <string name="search_nearby_uwb_disabled_positive">Bật</string>
     <string name="search_nearby_uwb_disabled_negative">Không phải lúc này</string>
     <string name="search_nearby_bluetooth_disabled_title">Bluetooth đã bị Tắt</string>

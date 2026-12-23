@@ -164,6 +164,14 @@ class RemoteTagConnection(
         }
     }
 
+    suspend fun getDeviceAddress() = runString {
+        getDeviceAddress(deviceId, it)
+    }
+
+    suspend fun pairForChannelSounding() = runBoolean {
+        pairForChannelSounding(deviceId, it)
+    }
+
     private suspend fun runString(block: IUTagService.(IStringCallback) -> Unit): String? {
         return service.runWithService { service ->
             service.string(block)

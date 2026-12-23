@@ -4,15 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.kieronquinn.app.utag.components.navigation.SettingsNavigation
 import com.kieronquinn.app.utag.model.LocationStaleness
+import com.kieronquinn.app.utag.model.RangingType
 import com.kieronquinn.app.utag.repositories.ChaserRepository
 import com.kieronquinn.app.utag.repositories.ChaserRepository.ChaserCertificate
 import com.kieronquinn.app.utag.repositories.EncryptedSettingsRepository
 import com.kieronquinn.app.utag.repositories.EncryptedSettingsRepository.RefreshPeriod
 import com.kieronquinn.app.utag.repositories.EncryptedSettingsRepository.WidgetRefreshPeriod
 import com.kieronquinn.app.utag.repositories.HistoryWidgetRepository
+import com.kieronquinn.app.utag.repositories.RangingRepository
 import com.kieronquinn.app.utag.repositories.SettingsRepository
 import com.kieronquinn.app.utag.repositories.SettingsRepository.Units
-import com.kieronquinn.app.utag.repositories.UwbRepository
 import com.kieronquinn.app.utag.repositories.WidgetRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -93,15 +94,15 @@ class SettingsLocationViewModelImpl(
     private val navigation: SettingsNavigation,
     settingsRepository: SettingsRepository,
     encryptedSettingsRepository: EncryptedSettingsRepository,
-    uwbRepository: UwbRepository,
+    rangingRepository: RangingRepository,
     widgetRepository: WidgetRepository,
     historyWidgetRepository: HistoryWidgetRepository,
     chaserRepository: ChaserRepository
 ): SettingsLocationViewModel() {
 
     private val resumeBus = MutableStateFlow(System.currentTimeMillis())
-    private val useUwb = settingsRepository.useUwb
-    private val allowLongDistanceUwb = settingsRepository.allowLongDistanceUwb
+    private val useUwb = settingsRepository.useRanging
+    private val allowLongDistanceUwb = settingsRepository.allowLongDistanceRanging
     private val units = settingsRepository.units
     private val locationPeriod = encryptedSettingsRepository.locationRefreshPeriod
     private val locationBatterySaver = encryptedSettingsRepository.locationOnBatterySaver
@@ -117,7 +118,7 @@ class SettingsLocationViewModelImpl(
     }
 
     private val uwbAvailable = resumeBus.mapLatest {
-        uwbRepository.isUwbAvailable()
+        rangingRepository.getRangingAvailability()
     }
 
     private val uwb = combine(
@@ -126,7 +127,7 @@ class SettingsLocationViewModelImpl(
         allowLongDistanceUwb.asFlow(),
         units.asFlow()
     ) { available, use, allowLongDistance, units ->
-        UwbSettings(available, use, allowLongDistance, units)
+        UwbSettings(available.supports(RangingType.UWB), use, allowLongDistance, units)
     }
 
     private val location = combine(

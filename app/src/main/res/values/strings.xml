@@ -164,7 +164,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Allow apps that are not your current launcher to use uTag widgets. <b>If you are using a third party app like Lockscreen Widgets and Drawer, enable this option.</b></string>
     <string name="settings_location_category_search_nearby_title">Search Nearby</string>
     <string name="settings_location_uwb_title">Precise Finding</string>
-    <string name="settings_location_uwb_content">Use precise finding (UWB) where supported by your Tag.</string>
+    <string name="settings_location_uwb_content">Use precise finding (UWB/CS) where supported by your Tag.</string>
     <string name="settings_location_uwb_long_distance_title">Longer Distance Directional Finding</string>
     <string name="settings_location_uwb_long_distance_content">Allow directional precise finding over a longer distance, which may show incorrect directions when the Tag is not in line of sight.</string>
     <string name="settings_location_uwb_disabled">Not available on your device</string>
@@ -858,6 +858,9 @@
     <string name="search_nearby_bluetooth_disabled_content">Search nearby requires Bluetooth, enable Bluetooth to start searching?</string>
     <string name="search_nearby_bluetooth_disabled_positive">Enable</string>
     <string name="search_nearby_bluetooth_disabled_negative">Cancel</string>
+
+    <string name="search_nearby_cs_bond_title">Precise Finding Available</string>
+    <string name="search_nearby_cs_bond_content">%1s supports precise finding when paired. You will be prompted to allow uTag to access the Tag to allow Precise Finding.\n\nPrecise Finding is experimental and may not work correctly on all devices.</string>
 
     <!-- Foreground service -->
     <string name="notification_title_smartthings">SmartThings is running</string>

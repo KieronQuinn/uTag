@@ -30,6 +30,7 @@ class ConnectedTagConnection(
         private const val CHARACTERISTIC_ID_E2E = "DEE30007-182D-5496-B1AD-14F216324184"
         private const val CHARACTERISTIC_ID_UWB = "DEE30008-182D-5496-B1AD-14F216324184"
         private const val CHARACTERISTIC_ID_UWB_RANGING = "DEE30009-182D-5496-B1AD-14F216324184"
+        private const val CHARACTERISTIC_ID_PAIRING_CONTROL = "DEE3000F-182D-5496-B1AD-14F216324184"
         private const val CHARACTERISTIC_ID_BUTTON = "DEE30003-182D-5496-B1AD-14F216324184"
         private const val CHARACTERISTIC_ID_BUTTON_VOLUME = "DEE3001F-182D-5496-B1AD-14F216324184"
         private const val CHARACTERISTIC_ID_LOST_URL = "DEE3001B-182D-5496-B1AD-14F216324184"
@@ -134,6 +135,18 @@ class ConnectedTagConnection(
     suspend fun stopRanging(): Boolean {
         return suspendRunWithService {
             writeCharacteristic(CHARACTERISTIC_ID_UWB, false.asHexString())
+        } ?: false
+    }
+
+    suspend fun getDeviceAddress(): String? {
+        return suspendRunWithService {
+            getConnectedGattMacAddress(deviceId)
+        }
+    }
+
+    suspend fun pairForChannelSounding(): Boolean {
+        return suspendRunWithService {
+            writeCharacteristic(CHARACTERISTIC_ID_PAIRING_CONTROL, "00")
         } ?: false
     }
 
