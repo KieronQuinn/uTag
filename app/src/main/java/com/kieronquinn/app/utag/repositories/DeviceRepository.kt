@@ -105,6 +105,8 @@ class DeviceRepositoryImpl(
                 capability.id == "tag.uwbActivation" && capability.version != null
             }
         }
+        // For now just supporting the Tag3, but there should be a better way of checking this
+        val hasChannelSounding = vid == "IM-SmartTag3-BLE-UWB"
         val iconUrl = getFinalUrl(icons.colouredIcon)
         val disconnectedIconUrl = getFinalUrl(icons.disconnectedIcon)
         val shareable = if(isOwner) {
@@ -133,6 +135,7 @@ class DeviceRepositoryImpl(
             metadata.searchingStatus,
             metadata.e2eEncryption.enabled,
             hasUwb,
+            hasChannelSounding,
             metadata.petWalking.enabled,
             metadata.remoteRing.enabled
         )

@@ -7,6 +7,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.uwb.RangingMeasurement
 import androidx.core.uwb.RangingParameters
 import androidx.core.uwb.RangingResult
+import androidx.core.uwb.SensorFusionParameters
 import androidx.core.uwb.UwbComplexChannel
 import androidx.core.uwb.UwbControleeSessionScope
 import androidx.core.uwb.UwbDevice
@@ -15,14 +16,18 @@ import androidx.core.uwb.exceptions.UwbHardwareNotAvailableException
 import com.google.uwb.support.fira.FiraOpenSessionParams
 import com.kieronquinn.app.utag.components.bluetooth.RemoteTagConnection
 import com.kieronquinn.app.utag.components.uwb.UwbConfig
-import com.kieronquinn.app.utag.repositories.UwbRepository.Companion.randomCodeIndex
-import com.kieronquinn.app.utag.repositories.UwbRepository.UwbEvent
-import com.kieronquinn.app.utag.repositories.UwbRepository.UwbState
+import com.kieronquinn.app.utag.model.RangingType
+import com.kieronquinn.app.utag.repositories.RangingRepository.Companion.randomCodeIndex
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingAvailability
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingEvent
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingStartConfig
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapConcat
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.takeWhile
@@ -32,30 +37,41 @@ import kotlinx.coroutines.launch
  *  UWB handling using AndroidX, which runs via Google Play Services
  */
 @RequiresApi(Build.VERSION_CODES.S)
-class JetpackUwbRepository(context: Context): UwbRepository {
+class JetpackUwbRangingRepository(context: Context): RangingRepository {
 
     private val uwbManager = UwbManager.createInstance(context)
     private val uwbScope = MainScope()
 
-    override val permission = Manifest.permission.UWB_RANGING
+    override val permissions = setOf(Manifest.permission.UWB_RANGING)
 
-    override suspend fun isUwbAvailable(): Boolean {
-        return uwbManager.isHardwarePresent()
+    override suspend fun getRangingAvailability(): RangingAvailability {
+        return if (uwbManager.isHardwarePresent()) {
+            RangingAvailability.Available(setOf(RangingType.UWB))
+        } else {
+            RangingAvailability.Unavailable
+        }
     }
 
-    override suspend fun getUwbState(): UwbState {
+    override suspend fun getRangingState(type: RangingType): RangingState {
         return when {
-            !isUwbAvailable() -> UwbState.UNAVAILABLE
-            !uwbManager.isAvailable() -> UwbState.DISABLED
-            else -> UwbState.AVAILABLE
+            type != RangingType.UWB -> RangingState.Unavailable
+            !getRangingAvailability().supports(RangingType.UWB) -> {
+                RangingState.Unavailable
+            }
+            !uwbManager.isAvailable() -> RangingState.Disabled
+            else -> RangingState.Available(type, true)
         }
     }
 
     override fun startRanging(
         scope: CoroutineScope,
         tagConnection: RemoteTagConnection,
+        config: RangingStartConfig,
         onEnd: () -> Unit
-    ): Flow<UwbEvent?> {
+    ): Flow<RangingEvent?> {
+        if (config.type != RangingType.UWB) {
+            return flowOf(RangingEvent.Failed())
+        }
         return flow {
             emit(uwbManager.controleeSessionScope())
         }.flatMapConcat {
@@ -68,32 +84,32 @@ class JetpackUwbRepository(context: Context): UwbRepository {
         config: UwbConfig,
         tagConnection: RemoteTagConnection,
         onEnd: () -> Unit
-    ): Flow<UwbEvent> {
+    ): Flow<RangingEvent> {
         return prepareSession(config.getParams().toRangingParameters()).mapNotNull {
             when(it) {
                 is RangingResult.RangingResultInitialized -> {
                     if(tagConnection.startRanging(config, it.device.address)) {
-                        UwbEvent.Started
+                        RangingEvent.Started
                     }else{
                         onEnd()
-                        UwbEvent.Failed(null)
+                        RangingEvent.Failed(null)
                     }
                 }
                 is RangingResult.RangingResultPosition -> {
-                    UwbEvent.Report(
-                        it.position.azimuth?.toRadians(),
+                    RangingEvent.Report(
+                        it.position.azimuth?.toAzimuthRadians(),
                         it.position.elevation?.toRadians(),
                         it.position.distance ?: return@mapNotNull null
                     )
                 }
                 is RangingResult.RangingResultPeerDisconnected -> {
                     onEnd()
-                    UwbEvent.Ended
+                    RangingEvent.Ended
                 }
                 else -> null
             }
         }.takeWhile {
-            it is UwbEvent.Started || it is UwbEvent.Report
+            it is RangingEvent.Started || it is RangingEvent.Report
         }.onCompletion {
             uwbScope.launch {
                 tagConnection.stopRanging()
@@ -101,7 +117,7 @@ class JetpackUwbRepository(context: Context): UwbRepository {
         }
     }
 
-    private fun FiraOpenSessionParams.toRangingParameters(): RangingParameters {
+    private fun FiraOpenSessionParams.toRangingParameters(): SensorFusionParameters {
         return RangingParameters(
             RangingParameters.CONFIG_UNICAST_DS_TWR,
             sessionId,
@@ -112,7 +128,9 @@ class JetpackUwbRepository(context: Context): UwbRepository {
             listOf(UwbDevice.createForAddress(destAddressList.first().address)),
             RangingParameters.RANGING_UPDATE_RATE_AUTOMATIC,
             isAoaDisabled = false
-        )
+        ).let {
+            SensorFusionParameters(it)
+        }
     }
 
     private suspend fun UwbManager.isHardwarePresent(): Boolean {
@@ -126,6 +144,12 @@ class JetpackUwbRepository(context: Context): UwbRepository {
 
     private fun RangingMeasurement.toRadians(): RangingMeasurement {
         return RangingMeasurement(Math.toRadians(value.toDouble()).toFloat())
+    }
+
+    private fun RangingMeasurement.toAzimuthRadians(): RangingMeasurement {
+        // Sensor fusion in Android UWB outputs azimuth inverted relative to device coordinate system (positive = left)
+        // Negating it converts it back to standard UI orientation (positive = right)
+        return RangingMeasurement(-Math.toRadians(value.toDouble()).toFloat())
     }
 
 }

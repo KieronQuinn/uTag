@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">Engedélyezze az uTag-widgetek használatát azoknak az alkalmazásoknak is, amelyek nem az aktuális indítóprogram részei. <b>Ha olyan harmadik féltől származó alkalmazást használsz, mint például a Lockscreen Widgets and Drawer, akkor engedélyezd ezt az opciót.</b></string>
     <string name="settings_location_category_search_nearby_title">Keresés a közelben</string>
     <string name="settings_location_uwb_title">Pontos keresés</string>
-    <string name="settings_location_uwb_content">Pontos keresés (UWB) használata, ha a Tag támogatja.</string>
+    <string name="settings_location_uwb_content">Pontos keresés (UWB/CS) használata, ha a Tag támogatja.</string>
     <string name="settings_location_uwb_long_distance_title">Nagyobb távolságú iránykeresés</string>
     <string name="settings_location_uwb_long_distance_content">Irányított pontos keresés engedélyezése nagyobb távolságra, ami helytelen irányokat mutathat, ha a Tag nincs látótávolságon belül.</string>
     <string name="settings_location_uwb_disabled">Nem elérhető az eszközén</string>

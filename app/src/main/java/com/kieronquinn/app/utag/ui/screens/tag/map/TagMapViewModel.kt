@@ -555,7 +555,11 @@ class TagMapViewModelImpl(
             if(isSearchNearby) {
                 navigation.navigate(
                     TagMapFragmentDirections.actionTagMapFragmentToTagMoreNearbyFragment2(
-                        device.deviceId, device.label, device.supportsUwb, device.icon
+                        device.deviceId,
+                        device.label,
+                        device.supportsUwb,
+                        device.supportsChannelSounding,
+                        device.icon
                     )
                 )
             }else{

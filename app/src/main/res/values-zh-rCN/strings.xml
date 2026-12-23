@@ -152,7 +152,7 @@
     <string name="settings_location_widget_allow_non_launcher_content">允许不是您当前启动器的应用程序使用 uTag小部件。 <b>如果您正在使用第三方应用，如锁屏小部件和绘图器，请启用此选项。。。</b></string>
     <string name="settings_location_category_search_nearby_title">搜索附近的</string>
     <string name="settings_location_uwb_title">精确查找</string>
-    <string name="settings_location_uwb_content">在您的标签支持的地方使用 (UWB)。</string>
+    <string name="settings_location_uwb_content">在您的标签支持的地方使用 (UWB/CS)。</string>
     <string name="settings_location_uwb_long_distance_title">更长距离定向查找</string>
     <string name="settings_location_uwb_long_distance_content">允许在较长距离内进行方向精确查找，这可能会显示不正确的方向，如果标签不在眼前。</string>
     <string name="settings_location_uwb_disabled">在该设备上不可用</string>

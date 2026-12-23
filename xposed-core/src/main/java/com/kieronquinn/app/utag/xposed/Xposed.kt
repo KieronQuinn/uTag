@@ -330,7 +330,7 @@ class Xposed: IXposedHookLoadPackage {
         lpparam.hookRootChecks(this)
         lpparam.hookIsFmmSupported(this)
         lpparam.hookStartScan()
-        lpparam.hookTagDozeModeService(this)
+        lpparam.hookTagDozeModeService()
         lpparam.hookCapsuleProvider()
         lpparam.hookSystemInfo(this)
         lpparam.hookQcServiceRunnable(this)
@@ -353,6 +353,18 @@ class Xposed: IXposedHookLoadPackage {
         }
 
         logDebug("End main hooking process")
+
+        XposedHelpers.findAndHookMethod(
+            "com.samsung.android.oneconnect.base.device.b",
+            lpparam.classLoader,
+            "isD2dFeatureWorking",
+            Context::class.java,
+            object: XC_MethodHook() {
+                override fun beforeHookedMethod(param: MethodHookParam) {
+                    param.result = false
+                }
+            }
+        )
     }
 
     /**
@@ -501,7 +513,7 @@ class Xposed: IXposedHookLoadPackage {
      *  if the service is ours by looking for this custom content in the last onStartCommand intent
      *  or bind intent.
      */
-    private fun LoadPackageParam.hookTagDozeModeService(context: Context) {
+    private fun LoadPackageParam.hookTagDozeModeService() {
         val clazz = "com.samsung.android.oneconnect.manager.TagDozeModeService"
         var lastIntent: Intent? = null
         val isUtag = {
@@ -576,7 +588,8 @@ class Xposed: IXposedHookLoadPackage {
                     super.beforeHookedMethod(param)
                     val notificationContent = lastIntent?.getStringExtra(EXTRA_NOTIFICATION_CONTENT)
                         ?: return
-                    if (context.getCallingInformation("setContentText")?.first == clazz) {
+                    val (_, classList) = getCallingClassList()
+                    if (classList.contains(clazz)) {
                         //Replace notification text with our own
                         param.args[0] = notificationContent as CharSequence
                         //Hide the time since this notification will be shown indefinitely
@@ -595,7 +608,8 @@ class Xposed: IXposedHookLoadPackage {
                     super.beforeHookedMethod(param)
                     val notificationContent = lastIntent?.getStringExtra(EXTRA_NOTIFICATION_CONTENT)
                         ?: return
-                    if (context.getCallingInformation("bigText")?.first == clazz) {
+                    val (_, classList) = getCallingClassList()
+                    if (classList.contains(clazz)) {
                         //Replace notification big text with our own
                         param.args[0] = notificationContent as CharSequence
                     }
@@ -1566,9 +1580,13 @@ class Xposed: IXposedHookLoadPackage {
         ).commit()
     }
 
-    private fun Context.getCallingInformation(name: String): Triple<String, String, List<String>>? {
+    private fun getCallingClassList(): Pair<Array<StackTraceElement>, List<String>> {
         val stackTrace = Thread.currentThread().stackTrace
-        val classList = stackTrace.map { it.className }
+        return stackTrace to stackTrace.map { it.className }
+    }
+
+    private fun Context.getCallingInformation(name: String): Triple<String, String, List<String>>? {
+        val (stackTrace, classList) = getCallingClassList()
         val caller = stackTrace.firstItemWithLineNumberAfterHooks()
             ?: stackTrace.firstItemWithLineNumberAfterWithout() ?: run {
                 logException("Failed to find caller for $name", Throwable())

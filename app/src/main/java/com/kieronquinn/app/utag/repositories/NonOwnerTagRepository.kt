@@ -22,6 +22,7 @@ import com.kieronquinn.app.utag.model.database.AcknowledgedUnknownTagTable.Compa
 import com.kieronquinn.app.utag.model.database.UTagDatabase
 import com.kieronquinn.app.utag.repositories.NonOwnerTagRepository.NonOwnerTag
 import com.kieronquinn.app.utag.repositories.NonOwnerTagRepository.UnknownTag
+import com.kieronquinn.app.utag.repositories.NonOwnerTagRepositoryImpl.Companion.TAG_CACHE_DURATION
 import com.kieronquinn.app.utag.repositories.NotificationRepository.NotificationChannel
 import com.kieronquinn.app.utag.repositories.NotificationRepository.NotificationId
 import com.kieronquinn.app.utag.repositories.SmartTagRepository.TagData
@@ -34,6 +35,7 @@ import com.kieronquinn.app.utag.utils.extensions.toBoolean
 import com.kieronquinn.app.utag.utils.extensions.toDouble
 import com.kieronquinn.app.utag.utils.extensions.toEncryptedValue
 import com.kieronquinn.app.utag.utils.extensions.toInt
+import com.kieronquinn.app.utag.utils.room.RoomEncryptionHelper.RoomEncryptionFailedCallback
 import com.kieronquinn.app.utag.xposed.Xposed.Companion.ACTION_SCAN_RECEIVED
 import com.kieronquinn.app.utag.xposed.Xposed.Companion.EXTRA_RESULT
 import com.kieronquinn.app.utag.xposed.Xposed.Companion.PACKAGE_NAME_ONECONNECT
@@ -43,6 +45,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -52,11 +55,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.parcelize.Parcelize
 import java.time.Duration
-import kotlin.collections.filterValues
-import kotlin.collections.groupBy
-import kotlin.collections.map
-import kotlin.collections.mapValues
-import kotlin.collections.set
 import com.kieronquinn.app.utag.model.database.UnknownTag as DatabaseUnknownTag
 
 /**
@@ -64,7 +62,7 @@ import com.kieronquinn.app.utag.model.database.UnknownTag as DatabaseUnknownTag
  *  following the user, and sending Tag locations to Chaser if the user has network contributions
  *  set up.
  */
-interface NonOwnerTagRepository {
+interface NonOwnerTagRepository: RoomEncryptionFailedCallback {
 
     /**
      *  Called when the service triggers a location update for Tags, at which time non-owner nearby
@@ -176,8 +174,8 @@ class NonOwnerTagRepositoryImpl(
     }.delayBy(SCAN_DELAY)
 
     private val unknownTags = combine(
-        unknownTagTable.getTags(),
-        acknowledgedUnknownTagTable.getTags()
+        unknownTagTable.getTags().catch { emit(emptyList()) },
+        acknowledgedUnknownTagTable.getTags().catch { emit(emptyList()) }
     ) { unknownTags, acknowledged ->
         getUnknownTags(unknownTags, acknowledged)
     }.stateIn(scope, SharingStarted.Eagerly, null)
@@ -267,6 +265,13 @@ class NonOwnerTagRepositoryImpl(
                     )
                 )
             }
+        }
+    }
+
+    override fun onEncryptionFailed() {
+        scope.launch(Dispatchers.IO) {
+            unknownTagTable.clear()
+            acknowledgedUnknownTagTable.clear()
         }
     }
 
@@ -365,14 +370,18 @@ class NonOwnerTagRepositoryImpl(
         }.map {
             String(it.privacyId.bytes)
         }
-        return tags.map {
-            UnknownTag.Detection(
-                timestamp = it.timestamp,
-                mac = it.mac?.let { mac -> String(mac.bytes) },
-                rssi = it.rssi.toInt(),
-                serviceData = smartTagRepository.decodeServiceData(it.serviceData.bytes),
-                location = LatLng(it.latitude.toDouble(), it.longitude.toDouble())
-            )
+        return tags.mapNotNull {
+            try {
+                UnknownTag.Detection(
+                    timestamp = it.timestamp,
+                    mac = it.mac?.let { mac -> String(mac.bytes) },
+                    rssi = it.rssi.toInt(),
+                    serviceData = smartTagRepository.decodeServiceData(it.serviceData.bytes),
+                    location = LatLng(it.latitude.toDouble(), it.longitude.toDouble())
+                )
+            } catch (e: Exception) {
+                null
+            }
         }.groupBy {
             it.serviceData.privacyId
         }.mapValues {

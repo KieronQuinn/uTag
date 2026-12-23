@@ -22,6 +22,7 @@ data class DeviceInfo(
     val searchingStatus: SearchingStatus,
     val e2eEncrypted: Boolean,
     val supportsUwb: Boolean,
+    val supportsChannelSounding: Boolean,
     val petWalkingEnabled: Boolean,
     val remoteRingEnabled: Boolean
 )

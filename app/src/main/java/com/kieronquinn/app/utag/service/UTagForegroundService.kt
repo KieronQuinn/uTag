@@ -122,6 +122,7 @@ import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.resume
 import kotlin.system.exitProcess
+import kotlin.time.Duration.Companion.milliseconds
 
 class UTagForegroundService: LifecycleService() {
 
@@ -544,7 +545,8 @@ class UTagForegroundService: LifecycleService() {
             }
             it.write("Tag States:\n")
             tagStates.forEach { (t, u) ->
-                it.write("$t: $u\n")
+                val deviceLabel = knownTagNames.value?.get(t.hashCode())
+                it.write("$t ($deviceLabel): $u\n")
             }
         }
     }
@@ -1565,7 +1567,13 @@ class UTagForegroundService: LifecycleService() {
         scheduleLocationAlarm()
         val results = ArrayList<SyncResult>()
         val tagConnectionIterator = tagConnections.values.iterator()
+        var first = true
         tagConnectionIterator.forEach {
+            // Try to prevent 429 concurrent error by spacing out updates
+            if (first) {
+                delay(5_000L.milliseconds)
+                first = false
+            }
             it.syncLocationAndWait(false).also { result ->
                 results.add(result)
                 log("Sync result for ${it.deviceId}: $result")
@@ -1770,6 +1778,18 @@ class UTagForegroundService: LifecycleService() {
         ) {
             runBoolean(deviceId, callback) {
                 startRanging(config)
+            }
+        }
+
+        override fun getDeviceAddress(deviceId: String, callback: IStringCallback) {
+            runString(deviceId, callback) {
+                getDeviceAddress()
+            }
+        }
+
+        override fun pairForChannelSounding(deviceId: String, callback: IBooleanCallback) {
+            runBoolean(deviceId, callback) {
+                pairForChannelSounding()
             }
         }
 

@@ -1,6 +1,9 @@
 package com.kieronquinn.app.utag.ui.screens.tag.more.nearby
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
+import android.bluetooth.BluetoothDevice
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -12,28 +15,31 @@ import com.kieronquinn.app.utag.components.bluetooth.RemoteTagConnection
 import com.kieronquinn.app.utag.components.bluetooth.RemoteTagConnection.RingResult
 import com.kieronquinn.app.utag.components.navigation.TagContainerNavigation
 import com.kieronquinn.app.utag.components.navigation.TagMoreNavigation
+import com.kieronquinn.app.utag.model.RangingType
 import com.kieronquinn.app.utag.model.VolumeLevel
+import com.kieronquinn.app.utag.repositories.RangingRepository
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingEvent
+import com.kieronquinn.app.utag.repositories.RangingRepository.RangingState
 import com.kieronquinn.app.utag.repositories.SettingsRepository
 import com.kieronquinn.app.utag.repositories.SettingsRepository.Units
 import com.kieronquinn.app.utag.repositories.SmartTagRepository
 import com.kieronquinn.app.utag.repositories.SmartThingsRepository
 import com.kieronquinn.app.utag.repositories.UTagServiceRepository
-import com.kieronquinn.app.utag.repositories.UwbRepository
-import com.kieronquinn.app.utag.repositories.UwbRepository.UwbEvent
-import com.kieronquinn.app.utag.repositories.UwbRepository.UwbState
 import com.kieronquinn.app.utag.service.IUTagService
 import com.kieronquinn.app.utag.service.callback.ITagStateCallback
 import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.RSSI
 import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.RSSI.Distance
 import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.RSSI.MoveAroundText
-import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.UWB
-import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.UWB.Direction
+import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.Ranging
+import com.kieronquinn.app.utag.ui.screens.tag.more.nearby.TagMoreNearbyViewModel.State.Ranging.Direction
 import com.kieronquinn.app.utag.utils.extensions.BluetoothState
 import com.kieronquinn.app.utag.utils.extensions.bluetoothEnabledAsFlow
 import com.kieronquinn.app.utag.utils.extensions.firstNotNull
 import com.kieronquinn.app.utag.utils.extensions.getInclination
 import com.kieronquinn.app.utag.utils.extensions.getUWBSettingsIntent
+import com.kieronquinn.app.utag.utils.extensions.isCompanionAssociated
 import com.kieronquinn.app.utag.utils.extensions.onConnectResult
+import com.kieronquinn.app.utag.utils.extensions.updateBluetoothDeviceName
 import com.kieronquinn.app.utag.xposed.extensions.hasPermission
 import com.samsung.android.oneconnect.base.device.tag.TagConnectionState
 import kotlinx.coroutines.channels.awaitClose
@@ -62,7 +68,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.Float
 import java.lang.Float as JavaFloat
 
 abstract class TagMoreNearbyViewModel: ViewModel() {
@@ -78,8 +83,9 @@ abstract class TagMoreNearbyViewModel: ViewModel() {
     abstract fun onRingVolumeDownClicked()
     abstract fun onEnableUWBClicked()
     abstract fun onEnableBluetoothClicked()
-    abstract fun onIgnoreUWBClicked()
-    abstract fun onUWBPermissionDenied()
+    abstract fun onIgnoreRangingClicked()
+    abstract fun onRangingPermissionDenied()
+    abstract fun onAssociationCreated(device: BluetoothDevice, id: Int)
 
     sealed class State {
         data object Loading: State()
@@ -102,7 +108,7 @@ abstract class TagMoreNearbyViewModel: ViewModel() {
                 GETTING_STRONGER(R.string.nearby_signal_stronger)
             }
         }
-        data class UWB(
+        data class Ranging(
             val isCloseBy: Boolean,
             val isVeryCloseBy: Boolean,
             val isCorrected: Boolean,
@@ -124,7 +130,8 @@ abstract class TagMoreNearbyViewModel: ViewModel() {
             }
         }
         data object UWBDisabled: State()
-        data class UWBPermissionRequired(val permission: String): State()
+        data class RangingPermissionRequired(val permissions: List<String>): State()
+        data class RangingAssociationRequired(val address: String): State()
         data class Timeout(val wasConnected: Boolean): State()
     }
 
@@ -141,12 +148,13 @@ abstract class TagMoreNearbyViewModel: ViewModel() {
             val deviceLabel: String,
             val reason: TagConnectionState
         ): Event()
+        data class OnAssociationFailed(val address: String, val id: Int): Event()
     }
 
 }
 
 class TagMoreNearbyViewModelImpl(
-    private val uwbRepository: UwbRepository,
+    private val rangingRepository: RangingRepository,
     moreNavigation: TagMoreNavigation,
     containerNavigation: TagContainerNavigation,
     context: Context,
@@ -155,15 +163,16 @@ class TagMoreNearbyViewModelImpl(
     serviceRepository: UTagServiceRepository,
     settingsRepository: SettingsRepository,
     deviceId: String,
-    uwbAvailable: Boolean,
+    private val deviceLabel: String,
+    availableRangingTypes: Set<RangingType>,
     isRoot: Boolean
 ): TagMoreNearbyViewModel() {
 
     companion object {
         private const val REFRESH_RATE_RSSI = 200L
         private const val TIMEOUT_SECONDS = 120L
-        private const val UWB_MIN_DISTANCE_FOR_UP_DOWN = 1 //1 metre
-        private const val UWB_MIN_DISTANCE_FOR_ANIM = 0.25 //0.25 metres
+        private const val RANGING_MIN_DISTANCE_FOR_UP_DOWN = 1 // 1 metre
+        private const val RANGING_MIN_DISTANCE_FOR_ANIM = 0.25 // 0.25 metres
     }
 
     private val navigation = if(isRoot) {
@@ -187,32 +196,67 @@ class TagMoreNearbyViewModelImpl(
     }.shareIn(viewModelScope, SharingStarted.Eagerly)
 
     private val refreshBus = MutableStateFlow(System.currentTimeMillis())
-    private val suppressUwb = MutableStateFlow(false)
-    private val hasShownUwbPrompt = MutableStateFlow(false)
-    private val shouldConnectUwbIfPossible = MutableStateFlow(false)
+    private val suppressRanging = MutableStateFlow(false)
+    private val hasShownRangingPrompt = MutableStateFlow(false)
+    private val shouldConnectRangingIfPossible = MutableStateFlow(false)
     private val ringState = MutableStateFlow<RingState>(RingState.NotRinging)
     private val ringLock = Mutex()
     private var wasConnected = false
     private val bluetoothEnabled = context.bluetoothEnabledAsFlow(viewModelScope)
 
-    private val allowLongDistanceUwb = settingsRepository.allowLongDistanceUwb.asFlow()
+    private val hasBluetoothPermission = refreshBus.map {
+        context.hasPermission(Manifest.permission.BLUETOOTH_CONNECT)
+    }
+
+    private val tagAddress = tagConnection.mapLatest {
+        it?.getDeviceAddress()
+    }
+
+    private val rangingRequiresAssociation = combine(
+        hasBluetoothPermission,
+        bluetoothEnabled,
+        tagAddress,
+        refreshBus
+    ) { permission, enabled, tagAddress, _ ->
+        if (permission && enabled.enabled && tagAddress != null) {
+            val associated = context.isCompanionAssociated(tagAddress)
+            tagAddress.takeUnless { associated }.also {
+                // Update the Bluetooth device name to match the label
+                if (associated) {
+                    context.updateBluetoothDeviceName(tagAddress, deviceLabel)
+                }
+            }
+        } else null
+    }
+
+    private val allowLongDistanceRanging = settingsRepository.allowLongDistanceRanging.asFlow()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val uwbPermissionRequired = refreshBus.mapLatest {
-        val permission = uwbRepository.permission ?: return@mapLatest null
-        permission.takeUnless { context.hasPermission(permission) }
+    private val rangingPermissionsRequired = refreshBus.mapLatest {
+        rangingRepository.permissions.filterNot { context.hasPermission(it) }
     }
 
     override val events = MutableSharedFlow<Event>()
 
-    private val uwbState = combine(
-        settingsRepository.useUwb.asFlow(),
+    private val uwbRangingState = combine(
+        settingsRepository.useRanging.asFlow(),
         refreshBus
-    ) { useUwb, _ ->
-        if(uwbAvailable && useUwb) {
-            uwbRepository.getUwbState()
-        }else{
-            UwbState.UNAVAILABLE
+    ) { useRanging, _ ->
+        if (availableRangingTypes.contains(RangingType.UWB) && useRanging) {
+            rangingRepository.getRangingState(RangingType.UWB)
+        } else {
+            RangingState.Unavailable
+        }
+    }
+
+    private val channelSoundingRangingState = combine(
+        settingsRepository.useRanging.asFlow(),
+        refreshBus
+    ) { useRanging, _ ->
+        if (availableRangingTypes.contains(RangingType.CHANNEL_SOUNDING) && useRanging) {
+            rangingRepository.getRangingState(RangingType.CHANNEL_SOUNDING)
+        } else {
+            RangingState.Unavailable
         }
     }
 
@@ -220,7 +264,7 @@ class TagMoreNearbyViewModelImpl(
         emit(smartThingsRepository.getEnableBluetoothIntent())
     }
 
-    private val connectUwbIfPossible = shouldConnectUwbIfPossible
+    private val connectRangingIfPossible = shouldConnectRangingIfPossible
         .debounce(1000L) //Don't spam connect/disconnect
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
@@ -232,40 +276,67 @@ class TagMoreNearbyViewModelImpl(
         } ?: emptyFlow()
     }.shareIn(viewModelScope, SharingStarted.Eagerly)
 
-    private val uwbRangingState = combine(
-        uwbState,
-        connectUwbIfPossible,
+    private val rangingPrompts = combine(
+        hasShownRangingPrompt,
+        rangingPermissionsRequired,
+        rangingRequiresAssociation
+    ) { hasShownRangingPrompt, permissions, association ->
+        Triple(hasShownRangingPrompt, permissions, association)
+    }
+
+    private val tagRangingState = combine(
+        uwbRangingState,
+        channelSoundingRangingState,
+        connectRangingIfPossible,
         tagConnection,
-        hasShownUwbPrompt,
-        uwbPermissionRequired
-    ) { state, shouldConnect, connection, shownPrompt, permission ->
+        rangingPrompts
+    ) { uwb, cs, shouldConnect, connection, (shownPrompt, permissions, association) ->
+        val state = when {
+            // If CS is available AND the Tag is associated, always use CS as UWB won't work
+            cs is RangingState.Available && association == null -> cs
+            // Prefer UWB if available, prompt for UWB enabling if CS isn't available
+            uwb is RangingState.Available || cs is RangingState.Unavailable -> uwb
+            // Otherwise fall back to CS if available
+            else -> cs
+        }
         when {
-            state == UwbState.UNAVAILABLE -> {
-                flowOf(UWBEventWrapper.UWBUnavailable)
+            state is RangingState.Unavailable -> {
+                flowOf(RangingEventWrapper.RangingUnavailable)
             }
-            permission != null -> {
-                flowOf(UWBEventWrapper.UWBPermissionRequired(permission))
+            permissions.isNotEmpty() -> {
+                flowOf(RangingEventWrapper.RangingPermissionRequired(permissions))
             }
-            state == UwbState.DISABLED -> {
-                if(shownPrompt) {
-                    flowOf(UWBEventWrapper.UWBUnavailable)
-                }else{
-                    flowOf(UWBEventWrapper.UWBDisabled)
+            state is RangingState.Disabled -> {
+                if (shownPrompt) {
+                    flowOf(RangingEventWrapper.RangingUnavailable)
+                } else {
+                    flowOf(RangingEventWrapper.RangingDisabled)
                 }
             }
-            //These are only checked after we check if we need to prompt the user at all
-            !shouldConnect || connection == null -> {
-                flowOf(UWBEventWrapper.UWBUnavailable)
+            state is RangingState.Available
+                    && state.type == RangingType.CHANNEL_SOUNDING
+                    && association != null
+                    && !shownPrompt -> {
+                flowOf(RangingEventWrapper.RangingAssociationRequired(association))
             }
-            else -> {
-                uwbRepository.startRanging(viewModelScope, connection) {
+            // These are only checked after we check if we need to prompt the user at all
+            !shouldConnect || connection == null -> {
+                flowOf(RangingEventWrapper.RangingUnavailable)
+            }
+            state is RangingState.Available -> {
+                rangingRepository.startRanging(
+                    viewModelScope,
+                    connection,
+                    state.toConfig()
+                ) {
                     onRangingEnded()
                 }.map { event ->
-                    if(event != null) {
-                        UWBEventWrapper.Event(event)
-                    }else UWBEventWrapper.UWBUnavailable
+                    if (event != null) {
+                        RangingEventWrapper.Event(event)
+                    } else RangingEventWrapper.RangingUnavailable
                 }
             }
+            else -> flowOf(RangingEventWrapper.RangingUnavailable)
         }
     }.flattenConcat().map { event ->
         event.toState()
@@ -276,16 +347,16 @@ class TagMoreNearbyViewModelImpl(
     }.map { rssi ->
         rssi.toRssiState()
     }.onEach {
-        //Start UWB ranging if the Tag is nearby
-        val shouldConnectToUwb = it != null && it.distance >= Distance.NOT_FAR
-        if(shouldConnectToUwb && !shouldConnectUwbIfPossible.value) {
-            shouldConnectUwbIfPossible.emit(true)
+        //Start ranging if the Tag is nearby
+        val shouldConnectToRanging = it != null && it.distance >= Distance.NOT_FAR
+        if(shouldConnectToRanging && !shouldConnectRangingIfPossible.value) {
+            shouldConnectRangingIfPossible.emit(true)
         }
     }
 
     private val countdownOrTimeout = tagConnection.flatMapLatest { connection ->
         if(connection != null) return@flatMapLatest flowOf(null)
-        shouldConnectUwbIfPossible.emit(false)
+        shouldConnectRangingIfPossible.emit(false)
         serviceRepository.runWithService {
             it.startTagScanNow(TIMEOUT_SECONDS * 1000L)
         }
@@ -304,49 +375,58 @@ class TagMoreNearbyViewModelImpl(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     private val options = combine(
-        suppressUwb,
+        suppressRanging,
         requiresInclination,
         settingsRepository.units.asFlow(),
         bluetoothEnabled,
         bluetoothIntent
-    ) { uwb, inclination, units, bluetooth, bluetoothIntent ->
-        Options(uwb, inclination, units, bluetooth, bluetoothIntent)
+    ) { suppressRanging, inclination, units, bluetooth, bluetoothIntent ->
+        Options(
+            suppressRanging,
+            inclination,
+            units,
+            bluetooth,
+            bluetoothIntent
+        )
     }
 
     override val state = combine(
-        uwbRangingState,
+        tagRangingState,
         rssiState,
         countdownOrTimeout,
         options,
         ringState
-    ) { uwb, rssi, countdown, options, ring ->
-        val suppressUwb = options.suppressUwb
+    ) { rangingState, rssi, countdown, options, ring ->
+        val suppressRanging = options.suppressRanging
         val inclination = options.requiresInclination
         val units = options.units
         val bluetooth = options.bluetoothEnabled
         when {
             !bluetooth.enabled -> State.EnableBluetooth(options.bluetoothIntent)
-            !suppressUwb && uwb != null -> uwb.copyWithOptions(inclination, ring, rssi, units)
+            !suppressRanging && rangingState != null -> {
+                rangingState.copyWithOptions(inclination, ring, rssi, units)
+            }
             rssi != null -> rssi.copy(ringState = ring)
             countdown != null -> countdown
             else -> State.Loading
         }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, State.Loading)
 
-    private fun UWBEventWrapper.toState(): State? {
+    private fun RangingEventWrapper.toState(): State? {
         return when(this) {
-            is UWBEventWrapper.UWBUnavailable -> null
-            is UWBEventWrapper.UWBDisabled -> State.UWBDisabled
-            is UWBEventWrapper.UWBPermissionRequired -> State.UWBPermissionRequired(permission)
-            is UWBEventWrapper.Event -> {
+            is RangingEventWrapper.RangingUnavailable -> null
+            is RangingEventWrapper.RangingDisabled -> State.UWBDisabled
+            is RangingEventWrapper.RangingPermissionRequired -> State.RangingPermissionRequired(permissions)
+            is RangingEventWrapper.RangingAssociationRequired -> State.RangingAssociationRequired(address)
+            is RangingEventWrapper.Event -> {
                 when (event) {
-                    is UwbEvent.Report -> {
+                    is RangingEvent.Report -> {
                         val distance = event.distance.value.toDouble()
                         val azimuth = event.azimuth?.value?.toDouble()
                         val altitude = event.altitude?.value?.toDouble()
                         val isCorrected = event.corrected
-                        val isCloseBy = distance <= UWB_MIN_DISTANCE_FOR_UP_DOWN
-                        val isVeryCloseBy = distance <= UWB_MIN_DISTANCE_FOR_ANIM
+                        val isCloseBy = distance <= RANGING_MIN_DISTANCE_FOR_UP_DOWN
+                        val isVeryCloseBy = distance <= RANGING_MIN_DISTANCE_FOR_ANIM
                         val direction = if(azimuth != null && (altitude != null || isCorrected)) {
                             if(isCloseBy && altitude != null) {
                                 calculateCloseDirection(distance, azimuth, altitude)
@@ -363,7 +443,7 @@ class TagMoreNearbyViewModelImpl(
                             }
                             else -> null
                         }
-                        UWB(
+                        Ranging(
                             isCloseBy,
                             isVeryCloseBy,
                             isCorrected,
@@ -379,8 +459,8 @@ class TagMoreNearbyViewModelImpl(
     }
 
     private fun onRangingEnded() = viewModelScope.launch {
-        //Reset the UWB flag to allow connection to start again if needed
-        shouldConnectUwbIfPossible.emit(false)
+        //Reset the ranging flag to allow connection to start again if needed
+        shouldConnectRangingIfPossible.emit(false)
     }
 
     private suspend fun State.copyWithOptions(
@@ -390,11 +470,12 @@ class TagMoreNearbyViewModelImpl(
         units: Units
     ): State {
         return when {
-            this is UWB -> {
-                val inclination = requiresInclination && !isCloseBy && !isCorrected
+            this is Ranging -> {
                 //Remove direction if RSSI-based distance is not near and user hasn't opted out
                 val stripDirection = (rssi != null && rssi.distance < Distance.NEAR)
-                        && !allowLongDistanceUwb.firstNotNull()
+                        && !allowLongDistanceRanging.firstNotNull()
+                val hasDirection = !stripDirection && azimuth != null
+                val inclination = hasDirection && requiresInclination && !isCloseBy && !isCorrected
                 copy(
                     requiresInclination = inclination,
                     ringState = ringState,
@@ -534,7 +615,7 @@ class TagMoreNearbyViewModelImpl(
     override fun onRingClicked() {
         viewModelScope.launch {
             val isRinging = when(val current = state.value) {
-                is UWB -> current.ringState is RingState.Ringing
+                is Ranging -> current.ringState is RingState.Ringing
                 is RSSI -> current.ringState is RingState.Ringing
                 else -> return@launch
             }
@@ -601,10 +682,10 @@ class TagMoreNearbyViewModelImpl(
 
     override fun onEnableUWBClicked() {
         viewModelScope.launch {
-            hasShownUwbPrompt.emit(true)
+            hasShownRangingPrompt.emit(true)
             val uwbIntent = getUWBSettingsIntent()
             navigation.navigate(uwbIntent) {
-                //Bluetooth settings actually goes to connected devices
+                // Bluetooth settings actually goes to connected devices
                 val settingsIntent = Intent(Settings.ACTION_BLUETOOTH_SETTINGS).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK)
@@ -628,15 +709,29 @@ class TagMoreNearbyViewModelImpl(
         }
     }
 
-    override fun onIgnoreUWBClicked() {
+    override fun onIgnoreRangingClicked() {
         viewModelScope.launch {
-            hasShownUwbPrompt.emit(true)
+            hasShownRangingPrompt.emit(true)
         }
     }
 
-    override fun onUWBPermissionDenied() {
+    override fun onRangingPermissionDenied() {
         viewModelScope.launch {
-            suppressUwb.emit(true)
+            suppressRanging.emit(true)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    override fun onAssociationCreated(device: BluetoothDevice, id: Int) {
+        viewModelScope.launch {
+            val result = tagConnection.value?.pairForChannelSounding() ?: false
+            if (result && device.createBond()) {
+                device.setAlias(deviceLabel)
+                refreshBus.emit(System.currentTimeMillis())
+            } else {
+                events.emit(Event.OnAssociationFailed(device.address, id))
+                onRangingPermissionDenied()
+            }
         }
     }
 
@@ -648,7 +743,11 @@ class TagMoreNearbyViewModelImpl(
 
     private fun setupConnectResult() = viewModelScope.launch {
         tagConnectResult.collect {
-            events.emit(Event.FailedToConnect(it.first, it.second, it.third))
+            events.emit(Event.FailedToConnect(
+                it.first,
+                it.second,
+                it.third
+            ))
         }
     }
 
@@ -657,15 +756,16 @@ class TagMoreNearbyViewModelImpl(
         setupConnectResult()
     }
 
-    sealed class UWBEventWrapper {
-        data object UWBUnavailable: UWBEventWrapper()
-        data class UWBPermissionRequired(val permission: String): UWBEventWrapper()
-        data object UWBDisabled: UWBEventWrapper()
-        data class Event(val event: UwbEvent?): UWBEventWrapper()
+    sealed class RangingEventWrapper {
+        data object RangingUnavailable: RangingEventWrapper()
+        data class RangingAssociationRequired(val address: String): RangingEventWrapper()
+        data class RangingPermissionRequired(val permissions: List<String>): RangingEventWrapper()
+        data object RangingDisabled: RangingEventWrapper()
+        data class Event(val event: RangingEvent?): RangingEventWrapper()
     }
 
     private data class Options(
-        val suppressUwb: Boolean,
+        val suppressRanging: Boolean,
         val requiresInclination: Boolean,
         val units: Units,
         val bluetoothEnabled: BluetoothState,

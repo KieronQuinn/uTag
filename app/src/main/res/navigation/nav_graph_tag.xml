@@ -155,6 +155,9 @@
             android:name="supports_uwb"
             app:argType="boolean" />
         <argument
+            android:name="supports_channel_sounding"
+            app:argType="boolean" />
+        <argument
             android:name="icon_url"
             app:argType="string" />
         <argument

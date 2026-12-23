@@ -330,7 +330,11 @@ class MoreMainViewModelImpl(
             val deviceInfo = (state.value as? State.Loaded)?.deviceInfo ?: return@launch
             navigation.navigate(MoreMainFragmentDirections
                 .actionMoreMainFragmentToTagMoreNearbyFragment(
-                    deviceId, deviceInfo.label, deviceInfo.supportsUwb, deviceInfo.icon
+                    deviceId,
+                    deviceInfo.label,
+                    deviceInfo.supportsUwb,
+                    deviceInfo.supportsChannelSounding,
+                    deviceInfo.icon
                 ))
         }
     }
